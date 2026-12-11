@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tigusigalpa\YandexSmartCaptcha\DTO;
 
-/**
- * Validation result DTO
- */
+use Tigusigalpa\YandexSmartCaptcha\Exceptions\InvalidResponseException;
+use Tigusigalpa\YandexSmartCaptcha\Support\Hostname;
+
 class ValidationResult
 {
     public function __construct(
@@ -16,41 +16,36 @@ class ValidationResult
     ) {
     }
 
-    /**
-     * Create from API response array
-     */
+    /** @param array<string, mixed> $data */
     public static function fromArray(array $data): self
     {
-        return new self(
-            status: $data['status'] ?? 'failed',
-            message: $data['message'] ?? null,
-            host: $data['host'] ?? null
-        );
+        $status = $data['status'] ?? null;
+        $message = $data['message'] ?? null;
+        $host = $data['host'] ?? null;
+
+        if (
+            ($status !== 'ok' && $status !== 'failed')
+            || ($message !== null && !is_string($message))
+            || ($host !== null && (!is_string($host) || ($host !== '' && Hostname::normalize($host) === null)))
+        ) {
+            throw new InvalidResponseException('SmartCaptcha returned an invalid validation result.');
+        }
+
+        return new self($status, $message, $host);
     }
 
-    /**
-     * Check if validation passed
-     */
     public function isValid(): bool
     {
-        return $this->status === 'ok';
+        return $this->status === 'ok' && $this->host !== null && Hostname::normalize($this->host) !== null;
     }
 
-    /**
-     * Convert to array
-     */
+    /** @return array{status: string, message?: string, host?: string} */
     public function toArray(): array
     {
-        $data = ['status' => $this->status];
-
-        if ($this->message !== null) {
-            $data['message'] = $this->message;
-        }
-
-        if ($this->host !== null) {
-            $data['host'] = $this->host;
-        }
-
-        return $data;
+        return array_filter([
+            'status' => $this->status,
+            'message' => $this->message,
+            'host' => $this->host,
+        ], static fn (?string $value): bool => $value !== null);
     }
 }

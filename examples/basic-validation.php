@@ -2,42 +2,32 @@
 
 declare(strict_types=1);
 
-require __DIR__ . '/../vendor/autoload.php';
-
+use Tigusigalpa\YandexSmartCaptcha\Exceptions\SmartCaptchaException;
 use Tigusigalpa\YandexSmartCaptcha\SmartCaptchaClient;
 
-/**
- * Basic token validation example
- */
+require __DIR__ . '/../vendor/autoload.php';
 
-// Initialize client (IAM token not required for validation)
-$client = new SmartCaptchaClient();
+header('Content-Type: text/plain; charset=UTF-8');
 
-// Get token from POST request
-$token = $_POST['smart-token'] ?? '';
-$secret = 'your-server-secret-key';
-$userIp = $_SERVER['REMOTE_ADDR'] ?? null;
+$token = $_POST['smart-token'] ?? null;
+$secret = getenv('YANDEX_SMARTCAPTCHA_SECRET_KEY');
 
-if (empty($token)) {
-    die('Token is required');
+if (!is_string($token) || trim($token) === '') {
+    http_response_code(422);
+    exit('Complete the CAPTCHA.');
 }
 
 try {
-    // Validate token
-    $result = $client->validate($token, $secret, $userIp);
-    
-    if ($result->isValid()) {
-        echo "✅ Validation successful!\n";
-        echo "Status: {$result->status}\n";
-        echo "Host: {$result->host}\n";
-        
-        // Process form data
-        // ...
-    } else {
-        echo "❌ Validation failed!\n";
-        echo "Status: {$result->status}\n";
-        echo "Message: {$result->message}\n";
-    }
-} catch (\Tigusigalpa\YandexSmartCaptcha\Exceptions\SmartCaptchaException $e) {
-    echo "Error: {$e->getMessage()}\n";
+    $result = (new SmartCaptchaClient())->validate($token, (string) $secret, $_SERVER['REMOTE_ADDR'] ?? null);
+} catch (SmartCaptchaException $exception) {
+    error_log($exception->getMessage());
+    http_response_code(503);
+    exit('CAPTCHA verification is unavailable.');
 }
+
+if (!$result->isValid()) {
+    http_response_code(422);
+    exit('The CAPTCHA could not be verified.');
+}
+
+echo 'Verification passed.';

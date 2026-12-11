@@ -1,527 +1,122 @@
-# Yandex SmartCaptcha PHP
-
-![Yandex SmartCaptcha PHP](https://github.com/user-attachments/assets/ebcc5fd5-5000-455c-a155-212f368efc37)
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![PHP Version](https://img.shields.io/badge/PHP-8.0%2B-blue)](https://www.php.net/)
-
-PHP для [Yandex SmartCaptcha](https://yandex.cloud/ru/services/smartcaptcha) с полной поддержкой Laravel.
+# Yandex SmartCaptcha PHP SDK
 
 [English version](README.md)
 
-## Содержание
-
-- [Возможности](#возможности)
-- [Требования](#требования)
-- [Установка](#установка)
-- [Начало работы с Yandex SmartCaptcha](#начало-работы-с-yandex-smartcaptcha)
-  - [Предварительные требования](#предварительные-требования)
-  - [Создание аккаунта Yandex Cloud](#1-создание-аккаунта-yandex-cloud)
-  - [Создание капчи в консоли](#2-создание-капчи-в-консоли)
-  - [Получение ключей капчи](#3-получение-ключей-капчи)
-  - [Получение IAM-токена](#4-получение-iam-токена-для-управления-через-api)
-- [Быстрый старт](#быстрый-старт)
-- [Методы API](#методы-api)
-- [Интеграция на фронтенде](#интеграция-на-фронтенде)
-- [Правило валидации Laravel](#правило-валидации-laravel)
-- [Обработка ошибок](#обработка-ошибок)
-- [Логирование](#логирование)
-- [Тестирование](#тестирование)
-- [Участие в разработке](#участие-в-разработке)
-- [История изменений](#история-изменений)
-- [Поддержка](#поддержка)
-
-## Возможности
-
-- ✅ **Полное покрытие API**: Все методы SmartCaptcha API
-- 🔐 **Валидация токенов**: Проверка токенов пользователей
-- 📦 **Управление капчами**: Создание, обновление, удаление и список капч
-- 🔑 **Получение секретных ключей**: Доступ к серверным ключам
-- 🎨 **Интеграция с Laravel**: Service provider, facade и конфигурация
-- 📝 **Типобезопасность**: Полная типизация PHP 8.0+ и strict types
-- 🪵 **PSR-3 логирование**: Опциональная поддержка логирования
-- 🧪 **Хорошо протестировано**: Комплексное покрытие тестами
-- 📖 **Хорошо документировано**: Подробная документация и примеры
-
-## Требования
-
-- PHP 8.0 или выше
-- Guzzle HTTP client 7.0+
-- Laravel 8.0+ (опционально, для интеграции с Laravel)
+Серверная проверка токенов Yandex SmartCaptcha в чистом PHP и Laravel. Клиент также управляет капчами и их асинхронными операциями.
 
 ## Установка
 
-Установка через Composer:
-
-```bash
+```
 composer require tigusigalpa/yandex-smartcaptcha-php
 ```
 
-## Начало работы с Yandex SmartCaptcha
+| Платформа | Версии PHP в матрице CI |
+| --- | --- |
+| Чистый PHP | 8.1–8.5 |
+| Laravel 10 | 8.1–8.3 |
+| Laravel 11 | 8.2–8.4 |
+| Laravel 12 | 8.2–8.5 |
+| Laravel 13 | 8.3–8.5 |
 
-### Предварительные требования
+Подключение Laravel опционально. PHP 8.1 и Laravel 10–11 уже вышли из поддержки безопасности. См. [сроки поддержки PHP](https://www.php.net/supported-versions.php) и [политику Laravel](https://laravel.com/docs/13.x/releases).
 
-Перед началом работы необходимо настроить Yandex Cloud и создать капчу:
+## Проверка токена
 
-#### 1. Создание аккаунта Yandex Cloud
-
-1. Перейдите в [консоль управления Yandex Cloud](https://console.yandex.cloud)
-2. Войдите в Yandex Cloud или зарегистрируйтесь, если вы еще не зарегистрированы
-3. На странице [Yandex Cloud Billing](https://center.yandex.cloud/billing/accounts) убедитесь, что у вас подключен платежный аккаунт и он находится в статусе `ACTIVE` или `TRIAL_ACTIVE`
-4. Если платежного аккаунта нет, [создайте его](https://yandex.cloud/ru/docs/billing/quickstart/)
-
-#### 2. Создание капчи в консоли
-
-1. В [консоли управления](https://console.yandex.cloud) выберите каталог
-2. Выберите сервис **Yandex SmartCaptcha**
-3. Нажмите кнопку **Создать капчу**
-4. Введите имя капчи. Требования к имени:
-   - Длина: от 2 до 63 символов
-   - Может содержать строчные буквы латинского алфавита, цифры и дефисы
-   - Первый символ — буква, последний — не дефис
-5. (Опционально) Отключите проверку имени домена при необходимости
-6. Укажите список сайтов, на которых будет размещаться капча (например, `example.com`)
-7. Внешний вид оставьте стандартным
-8. Настройте капчу по умолчанию:
-   - Выберите **тип основного задания** (чекбокс или слайдер)
-   - Выберите **тип дополнительного задания** (задание с картинками и текстом)
-   - Выберите **сложность**: Легкая, Средняя или Сложная
-9. (Опционально) Включите или отключите использование информации об HTTP-запросах для улучшения ML-моделей
-10. Нажмите кнопку **Создать**
-
-#### 3. Получение ключей капчи
-
-После создания капчи:
-
-1. В [консоли управления](https://console.yandex.cloud) выберите каталог
-2. Выберите сервис **Yandex SmartCaptcha**
-3. Нажмите на имя капчи
-4. На вкладке **Обзор** скопируйте:
-   - **Ключ клиента** (для фронтенд-виджета)
-   - **Ключ сервера** (для валидации на бэкенде)
-
-#### 4. Получение OAuth-токена (для управления через API)
-
-Для управления капчами через API необходим OAuth-токен. Пакет автоматически обменяет его на IAM-токен и обновит при необходимости.
-
-**Получение OAuth-токена:**
-
-Перейдите по следующей ссылке и авторизуйте приложение:
-
-```
-https://oauth.yandex.ru/authorize?response_type=token&client_id=1a6990aa636648e9b2ef855fa7bec2fb
-```
-
-После авторизации вы получите OAuth-токен. Скопируйте его и используйте в вашем приложении.
-
-**Примечание:** Пакет использует `tigusigalpa/yandex-cloud-client-php`, который обеспечивает:
-- Автоматический обмен OAuth на IAM-токен
-- Кэширование IAM-токена (действителен 12 часов)
-- Автоматическое обновление токена при истечении
-
-Теперь у вас есть:
-- ✅ Ключ клиента (для фронтенда)
-- ✅ Секретный ключ сервера (для валидации)
-- ✅ OAuth-токен (для управления через API - автоматически обменивается на IAM)
-- ✅ ID каталога (из консоли)
-
-## Быстрый старт
-
-### Базовое использование (чистый PHP)
+Создайте капчу в Yandex Cloud и задайте разрешённые домены. Публичный ключ используйте в виджете, серверный храните на сервере. IAM и OAuth нужны для управления ресурсами. См. [документацию по ключам](https://yandex.cloud/ru/docs/smartcaptcha/concepts/keys) и [пример для чистого PHP](examples/basic-validation.php).
 
 ```php
-use Tigusigalpa\YandexSmartCaptcha\SmartCaptchaClient;
+$client = new \Tigusigalpa\YandexSmartCaptcha\SmartCaptchaClient();
 
-// Создаем клиент с OAuth-токеном
-// Пакет автоматически обменяет его на IAM-токен и обновит при необходимости
-$client = new SmartCaptchaClient($oauthToken);
-
-// Валидируем токен пользователя
-$result = $client->validate(
-    token: $_POST['smart-token'],
-    secret: 'ваш-серверный-секретный-ключ',
-    ip: $_SERVER['REMOTE_ADDR']
-);
-
-if ($result->isValid()) {
-    echo "✅ Человек подтвержден!";
-} else {
-    echo "❌ Обнаружен бот!";
+try {
+    $result = $client->validate($token, $serverKey, $trustedClientIp);
+    if ($result->isValid()) {
+        // Обработайте защищённый запрос.
+    }
+} catch (\Tigusigalpa\YandexSmartCaptcha\Exceptions\SmartCaptchaException $exception) {
+    // Запишите безопасное сообщение об ошибке и отклоните запрос.
 }
 ```
 
-### Использование в Laravel
+Передавайте IPv4 или IPv6, полученный от сервера или через настроенные trusted proxies. Если IP недоступен или его нужно пропустить, передайте null. Для дополнительной проверки хоста в чистом PHP сравните нормализованный hostname из ответа Яндекса со значением из конфигурации приложения.
 
-#### 1. Публикация конфигурации
+Одноразовый токен действует пять минут. После попытки отправки формы, которая могла израсходовать токен, сбросьте виджет и получите новый. Исключите токены из логов, flash-данных сессии и кеша.
 
-```bash
+[Пример HTML](examples/frontend-widget.html) показывает видимый виджет. [Пример Blade](examples/laravel-blade-view.blade.php) также поддерживает невидимый режим. В этом режиме обработчик отправки вызывает `smartCaptcha.execute(widgetId)`, а callback отправляет форму после получения токена. См. [методы виджета](https://yandex.cloud/ru/docs/smartcaptcha/concepts/widget-methods) и [невидимую капчу](https://yandex.cloud/ru/docs/smartcaptcha/concepts/invisible-captcha).
+
+### Ошибки проверки
+
+Для успешного результата SDK требует статус `ok` и корректный непустой hostname. При статусе `failed`, пустом или отсутствующем host метод `isValid()` возвращает false. Некорректный JSON, неизвестный статус, поля неверных типов, HTTP-ответы с кодом, отличным от 200, и сетевые сбои приводят к исключениям SDK. Сообщение сервиса доступно для диагностики. Исключите его из логов и ответов приложения.
+
+Яндекс рекомендует обрабатывать HTTP-ошибки с приоритетом доступности и описывает пустой host как возможный признак сбоя. SDK и правило Laravel по умолчанию отклоняют такие проверки. SDK не повторяет запросы автоматически. См. [серверную проверку](https://yandex.cloud/ru/docs/smartcaptcha/concepts/validation).
+
+## Laravel
+
+Laravel автоматически обнаруживает Service Provider и Facade через Composer. При необходимости опубликуйте конфигурацию.
+
+```
 php artisan vendor:publish --tag=smartcaptcha-config
+php artisan config:cache
 ```
 
-#### 2. Настройка окружения
-
-Добавьте в `.env`:
-
-```env
-YANDEX_SMARTCAPTCHA_OAUTH_TOKEN=ваш-oauth-токен
-YANDEX_SMARTCAPTCHA_SECRET_KEY=ваш-секретный-ключ
-YANDEX_SMARTCAPTCHA_CLIENT_KEY=ваш-клиентский-ключ
-YANDEX_SMARTCAPTCHA_FOLDER_ID=ваш-folder-id
-```
-
-**Примечание:** Пакет использует `yandex-cloud-client-php` для аутентификации. Ваш OAuth-токен будет автоматически обменян на IAM-токен и обновлен при необходимости (IAM-токены истекают через 12 часов).
-
-#### 3. Использование фасада
+Заполните `YANDEX_SMARTCAPTCHA_CLIENT_KEY` и `YANDEX_SMARTCAPTCHA_SECRET_KEY`. Добавьте правило в контроллер или Form Request.
 
 ```php
-use Tigusigalpa\YandexSmartCaptcha\Laravel\Facades\SmartCaptcha;
+use Tigusigalpa\YandexSmartCaptcha\Laravel\Rules\SmartCaptchaRule;
 
-// Валидация токена
-$result = SmartCaptcha::validate(
-    request()->input('smart-token'),
-    config('smartcaptcha.secret_key'),
-    request()->ip()
-);
-
-if ($result->isValid()) {
-    // Пользователь подтвержден
-}
-```
-
-## Методы API
-
-### Валидация токена
-
-Проверка токена капчи пользователя:
-
-```php
-$result = $client->validate(
-    token: 'токен-пользователя',
-    secret: 'серверный-секретный-ключ',
-    ip: '192.168.1.1' // опционально, но рекомендуется
-);
-
-// Проверка результата
-if ($result->isValid()) {
-    echo "Статус: {$result->status}";
-    echo "Хост: {$result->host}";
-}
-```
-
-### Создание капчи
-
-Создание новой капчи:
-
-```php
-$captcha = $client->createCaptcha(
-    folderId: 'b1g0ijbfaqsn12345678',
-    name: 'моя-капча',
-    options: [
-        'allowedSites' => ['example.com'],
-        'complexity' => 'MEDIUM', // EASY, MEDIUM, HARD
-        'preCheckType' => 'CHECKBOX', // CHECKBOX, SLIDER
-        'challengeType' => 'IMAGE_TEXT',
-    ]
-);
-
-echo "ID капчи: {$captcha->id}";
-echo "Клиентский ключ: {$captcha->clientKey}";
-```
-
-### Получение информации о капче
-
-Получение данных капчи:
-
-```php
-$captcha = $client->getCaptcha('id-капчи');
-
-echo "Название: {$captcha->name}";
-echo "Сложность: {$captcha->complexity}";
-echo "Создана: {$captcha->createdAt}";
-```
-
-### Список капч
-
-Получение списка всех капч в каталоге:
-
-```php
-$result = $client->listCaptchas(
-    folderId: 'b1g0ijbfaqsn12345678',
-    pageSize: 50
-);
-
-foreach ($result['captchas'] as $captcha) {
-    echo "- {$captcha->name} ({$captcha->id})\n";
-}
-
-// Пагинация
-if ($result['nextPageToken']) {
-    $nextPage = $client->listCaptchas(
-        folderId: 'b1g0ijbfaqsn12345678',
-        pageSize: 50,
-        pageToken: $result['nextPageToken']
-    );
-}
-```
-
-### Обновление капчи
-
-Обновление настроек капчи:
-
-```php
-$captcha = $client->updateCaptcha(
-    captchaId: 'id-капчи',
-    updates: [
-        'name' => 'новое-название',
-        'complexity' => 'HARD',
-        'allowedSites' => ['example.com', 'test.com'],
-    ]
-);
-```
-
-### Удаление капчи
-
-Удаление капчи:
-
-```php
-$operation = $client->deleteCaptcha('id-капчи');
-echo "ID операции: {$operation['id']}";
-```
-
-### Получение секретного ключа
-
-Получение серверного секретного ключа:
-
-```php
-$secretKey = $client->getSecretKey('id-капчи');
-echo "Секретный ключ: {$secretKey->serverKey}";
-```
-
-## Интеграция на фронтенде
-
-### Базовый виджет
-
-Добавьте в HTML:
-
-```html
-<form method="POST">
-    <div id="captcha-container"></div>
-    <button type="submit">Отправить</button>
-</form>
-
-<script src="https://smartcaptcha.yandexcloud.net/captcha.js" defer></script>
-<script>
-    window.smartCaptcha = {
-        sitekey: 'ваш-клиентский-ключ',
-        callback: function(token) {
-            console.log('Капча пройдена!');
-        }
-    };
-</script>
-```
-
-### Расширенный виджет
-
-```html
-<div id="captcha-container"></div>
-
-<script src="https://smartcaptcha.yandexcloud.net/captcha.js?render=onload&onload=onloadFunction" defer></script>
-<script>
-    function onloadFunction() {
-        if (window.smartCaptcha) {
-            const container = document.getElementById('captcha-container');
-            
-            const widgetId = window.smartCaptcha.render(container, {
-                sitekey: 'ваш-клиентский-ключ',
-                hl: 'ru',
-                callback: function(token) {
-                    console.log('Токен:', token);
-                }
-            });
-        }
-    }
-</script>
-```
-
-## Правило валидации Laravel
-
-Создайте кастомное правило валидации:
-
-```php
-namespace App\Rules;
-
-use Illuminate\Contracts\Validation\Rule;
-use Tigusigalpa\YandexSmartCaptcha\Laravel\Facades\SmartCaptcha;
-
-class SmartCaptchaRule implements Rule
-{
-    public function passes($attribute, $value): bool
-    {
-        $result = SmartCaptcha::validate(
-            $value,
-            config('smartcaptcha.secret_key'),
-            request()->ip()
-        );
-        
-        return $result->isValid();
-    }
-    
-    public function message(): string
-    {
-        return 'Пожалуйста, пройдите проверку капчи.';
-    }
-}
-```
-
-Использование в контроллере:
-
-```php
 $request->validate([
-    'smart-token' => ['required', new SmartCaptchaRule()],
-    'email' => 'required|email',
+    'smart-token' => ['bail', 'required', 'string', new SmartCaptchaRule()],
 ]);
 ```
 
-## Обработка ошибок
+Правило использует IP из запроса Laravel с учётом trusted proxies, передаёт безопасные ошибки SDK обработчику исключений и возвращает локализованные сообщения. Если при ошибках HTML-форма перенаправляет обратно, добавьте `smart-token` в список полей, исключённых из flash-данных. Для дополнительной проверки укажите `YANDEX_SMARTCAPTCHA_EXPECTED_HOSTS`. Правило сравнивает имена целиком и учитывает нормализацию регистра ASCII, одной завершающей точки и допустимого порта. Для IDN используйте punycode. Добавляйте поддомены отдельно.
 
-Все исключения наследуются от `SmartCaptchaException`:
+| Переменная | Назначение | По умолчанию |
+| --- | --- | --- |
+| `YANDEX_SMARTCAPTCHA_CLIENT_KEY` | Публичный ключ виджета | Пусто |
+| `YANDEX_SMARTCAPTCHA_SECRET_KEY` | Ключ серверной проверки | Пусто |
+| `YANDEX_SMARTCAPTCHA_EXPECTED_HOSTS` | Дополнительные допустимые хосты через запятую | Пусто |
+| `YANDEX_SMARTCAPTCHA_IAM_TOKEN` | Bearer-токен API управления | Пусто |
+| `YANDEX_SMARTCAPTCHA_OAUTH_TOKEN` | OAuth-токен для получения IAM-токена | Пусто |
+| `YANDEX_SMARTCAPTCHA_FOLDER_ID` | Идентификатор каталога для кода приложения | Пусто |
+| `YANDEX_SMARTCAPTCHA_TIMEOUT` | Таймаут API управления и IAM, секунды | 30 |
+| `YANDEX_SMARTCAPTCHA_VALIDATION_TIMEOUT` | Таймаут проверки, секунды | 10 |
+| `YANDEX_SMARTCAPTCHA_CONNECT_TIMEOUT` | Таймаут подключения cURL, секунды | 5 |
+| `YANDEX_SMARTCAPTCHA_OPERATION_TIMEOUT` | Лимит ожидания операции, секунды | 30 |
+| `YANDEX_SMARTCAPTCHA_POLL_INTERVAL` | Интервал опроса, секунды | 0.5 |
+| `YANDEX_SMARTCAPTCHA_LOGGING` | Логи HTTP-слоя SDK | false |
+| `YANDEX_SMARTCAPTCHA_LOG_CHANNEL` | Канал логирования HTTP-слоя | stack |
 
-```php
-use Tigusigalpa\YandexSmartCaptcha\Exceptions\{
-    SmartCaptchaException,
-    AuthenticationException,
-    ValidationException,
-    NotFoundException,
-    RateLimitException
-};
+## Управление капчами
 
-try {
-    $result = $client->validate($token, $secret);
-} catch (AuthenticationException $e) {
-    // Неверный IAM токен или секретный ключ
-} catch (ValidationException $e) {
-    // Неверные параметры запроса
-} catch (NotFoundException $e) {
-    // Капча не найдена
-} catch (RateLimitException $e) {
-    // Слишком много запросов
-} catch (SmartCaptchaException $e) {
-    // Другие ошибки
-}
-```
-
-## Логирование
-
-Включение логирования в Laravel:
+Передайте IAM-токен через `setIamToken()` или OAuth-токен через конструктор для получения IAM-токена при первом обращении с помощью `yandex-cloud-client-php`. Для сервисного аккаунта получите IAM-токен поддерживаемым способом и передавайте актуальное значение. В Laravel IAM-токен из конфигурации имеет приоритет, а вызовы сеттеров действуют в пределах запроса или задачи. См. [аутентификацию API](https://yandex.cloud/ru/docs/smartcaptcha/api-ref/authentication).
 
 ```php
-// config/smartcaptcha.php
-'logging' => [
-    'enabled' => true,
-    'channel' => 'stack',
-],
+$client->setIamToken($iamToken);
+
+$captchas = $client->listCaptchas($folderId)['captchas'];
+$captcha = $client->getCaptcha($captchaId);
+$secret = $client->getSecretKey($captcha->id)->serverKey;
+
+$operation = $client->updateCaptchaAsync($captchaId, ['deletionProtection' => true]);
+$updated = \Tigusigalpa\YandexSmartCaptcha\DTO\CaptchaInfo::fromArray(
+    $client->waitForOperation($operation)->result()
+);
 ```
 
-Или передайте PSR-3 логгер в чистом PHP:
+`createCaptcha()` и `updateCaptcha()` ждут итоговый ресурс. Для немедленного получения идентификатора операции используйте методы с суффиксом `Async`. `deleteCaptcha()` возвращает массив операции сразу, `deleteCaptchaAsync()` возвращает объект `Operation`. Получить, отменить или дождаться операции можно через `getOperation()`, `cancelOperation()` и `waitForOperation()`. Исключение таймаута содержит `operationId`. Проверьте статус по этому ID перед решением о повторной отправке изменения.
 
-```php
-use Monolog\Logger;
-use Monolog\Handler\StreamHandler;
+`updateCaptcha()` строит маску по переданным полям. Для сброса поля передайте `null` или включите его в явную маску и пропустите значение. Значения `false` и пустые массивы сохраняются. Яндекс возвращает весь список капч каталога. Устаревшие параметры пагинации не влияют на результат, а `nextPageToken` всегда равен null.
 
-$logger = new Logger('smartcaptcha');
-$logger->pushHandler(new StreamHandler('path/to/smartcaptcha.log'));
+## Разработка
 
-$client = new SmartCaptchaClient($iamToken, null, $logger);
 ```
-
-## Тестирование
-
-Запуск тестов:
-
-```bash
-composer test
-```
-
-С покрытием:
-
-```bash
-composer test-coverage
-```
-
-## Документация
-
-- [Документация Yandex SmartCaptcha](https://yandex.cloud/ru/docs/smartcaptcha/)
-- [Справочник API](https://yandex.cloud/ru/docs/smartcaptcha/api-ref/)
-- [Руководство по началу работы](https://yandex.cloud/ru/docs/smartcaptcha/quickstart)
-
-## Лицензия
-
-Лицензия MIT. Подробности в файле [LICENSE](LICENSE).
-
-## Автор
-
-**Игорь Сазонов**
-- GitHub: [@tigusigalpa](https://github.com/tigusigalpa)
-- Email: sovletig@gmail.com
-
-## Участие в разработке
-
-Мы приветствуем ваш вклад! Не стесняйтесь отправлять Pull Request.
-
-### Настройка окружения для разработки
-
-1. Клонируйте репозиторий:
-```bash
-git clone https://github.com/tigusigalpa/yandex-smartcaptcha-php.git
-cd yandex-smartcaptcha-php
-```
-
-2. Установите зависимости:
-```bash
 composer install
-```
-
-3. Запустите тесты:
-```bash
+composer validate --strict
+composer audit
 composer test
+composer phpstan
+composer cs-check
+composer test:coverage
 ```
 
-### Стандарты кодирования
-
-Проект следует стандартам PSR-12:
-
-```bash
-composer cs-check  # Проверка стандартов
-composer cs-fix    # Исправление стандартов
-composer phpstan   # Статический анализ
-```
-
-### Процесс создания Pull Request
-
-1. Сделайте форк репозитория
-2. Создайте ветку для новой функции (`git checkout -b feature/amazing-feature`)
-3. Зафиксируйте изменения (`git commit -m 'Добавлена новая функция'`)
-4. Отправьте в ветку (`git push origin feature/amazing-feature`)
-5. Откройте Pull Request
-
-## История изменений
-
-### [1.0.0] - 2024-11-29
-
-**Добавлено:**
-- Первый релиз
-- Клиент SmartCaptcha с полной поддержкой API
-- Валидация токенов
-- Управление капчами (создание, чтение, обновление, удаление, список)
-- Получение секретных ключей
-- Интеграция с Laravel (service provider, facade, config)
-- Поддержка PSR-3 логирования
-- Комплексная документация (EN/RU)
-- DTO классы для типобезопасности
-- Обработка исключений
-- Поддержка PHP 8.0+ со strict types
-
-## Поддержка
-
-- [GitHub Issues](https://github.com/tigusigalpa/yandex-smartcaptcha-php/issues)
-- [Поддержка Yandex Cloud](https://yandex.cloud/ru/support)
+Тесты используют ответы, заданные в фикстурах. Для измерения покрытия нужен Xdebug или PCOV. См. [покрытие API](docs/api-coverage.md), [гайд по обновлению](docs/UPGRADE.md), [отчёт аудита](docs/CODE_REVIEW_REPORT.md) и [историю изменений](CHANGELOG.md).

@@ -6,386 +6,368 @@ namespace Tigusigalpa\YandexSmartCaptcha;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
-use GuzzleHttp\Exception\BadResponseException;
-use GuzzleHttp\Exception\GuzzleException;
+use LogicException;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Throwable;
 use Tigusigalpa\YandexCloudClient\Auth\IamTokenManager;
 use Tigusigalpa\YandexSmartCaptcha\DTO\CaptchaInfo;
+use Tigusigalpa\YandexSmartCaptcha\DTO\Operation;
 use Tigusigalpa\YandexSmartCaptcha\DTO\SecretKey;
 use Tigusigalpa\YandexSmartCaptcha\DTO\ValidationResult;
 use Tigusigalpa\YandexSmartCaptcha\Exceptions\AuthenticationException;
-use Tigusigalpa\YandexSmartCaptcha\Exceptions\NotFoundException;
-use Tigusigalpa\YandexSmartCaptcha\Exceptions\RateLimitException;
-use Tigusigalpa\YandexSmartCaptcha\Exceptions\SmartCaptchaException;
+use Tigusigalpa\YandexSmartCaptcha\Exceptions\ConfigurationException;
+use Tigusigalpa\YandexSmartCaptcha\Exceptions\InvalidResponseException;
+use Tigusigalpa\YandexSmartCaptcha\Exceptions\OperationTimeoutException;
+use Tigusigalpa\YandexSmartCaptcha\Exceptions\TransportException;
 use Tigusigalpa\YandexSmartCaptcha\Exceptions\ValidationException;
+use Tigusigalpa\YandexSmartCaptcha\Http\Transport;
 
-/**
- * Main client for Yandex SmartCaptcha API
- */
 class SmartCaptchaClient
 {
-    private const API_BASE_URI = 'https://smartcaptcha.api.cloud.yandex.net/';
-    private const VALIDATION_URI = 'https://smartcaptcha.cloud.yandex.ru/validate';
+    private const CAPTCHAS = 'https://smartcaptcha.api.cloud.yandex.net/smartcaptcha/v1/captchas';
+    private const OPERATIONS = 'https://operation.api.cloud.yandex.net/operations/';
+    private const VALIDATE = 'https://smartcaptcha.cloud.yandex.ru/validate';
+
+    private const UPDATE_FIELDS = [
+        'name', 'allowedSites', 'complexity', 'styleJson', 'turnOffHostnameCheck',
+        'preCheckType', 'challengeType', 'securityRules', 'deletionProtection',
+        'overrideVariants', 'disallowDataProcessing', 'description', 'labels',
+    ];
 
     private ClientInterface $httpClient;
     private ClientInterface $validationClient;
-    private ?IamTokenManager $tokenManager;
-    private LoggerInterface $logger;
+    private ClientInterface $authClient;
+    private ?IamTokenManager $tokenManager = null;
+    private ?string $iamToken = null;
+    private Transport $transport;
 
-    /**
-     * @param string|null $oauthToken OAuth token for API authentication (required for management API)
-     * @param ClientInterface|null $httpClient Custom HTTP client
-     * @param LoggerInterface|null $logger PSR-3 logger
-     */
     public function __construct(
-        ?string $oauthToken = null,
+        #[\SensitiveParameter] ?string $oauthToken = null,
         ?ClientInterface $httpClient = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?ClientInterface $validationClient = null,
+        private float $operationTimeout = 30.0,
+        private float $pollInterval = 0.5,
+        ?ClientInterface $authClient = null
     ) {
-        $this->tokenManager = $oauthToken ? new IamTokenManager($oauthToken) : null;
-        $this->logger = $logger ?? new NullLogger();
+        if (
+            !is_finite($operationTimeout) || $operationTimeout < 0.001
+            || !is_finite($pollInterval) || $pollInterval < 0.001
+        ) {
+            throw new ConfigurationException('Operation timeout and polling interval must be at least 1 ms.');
+        }
 
-        $this->httpClient = $httpClient ?? new Client([
-            'base_uri' => self::API_BASE_URI,
-            'timeout' => 30,
-            'headers' => [
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-            ],
-        ]);
-
-        $this->validationClient = new Client([
+        $this->httpClient = $httpClient ?? new Client(['timeout' => 30, 'connect_timeout' => 5]);
+        $this->validationClient = $validationClient ?? $httpClient ?? new Client([
             'timeout' => 10,
-            'headers' => [
-                'Content-Type' => 'application/x-www-form-urlencoded',
-            ],
+            'connect_timeout' => 5,
         ]);
+        $this->authClient = $authClient ?? new Client([
+            'timeout' => 10,
+            'connect_timeout' => 5,
+            'allow_redirects' => false,
+            'debug' => false,
+            'verify' => true,
+        ]);
+        $this->transport = new Transport($logger ?? new NullLogger());
+
+        if ($oauthToken !== null && $oauthToken !== '') {
+            $this->setOAuthToken($oauthToken);
+        }
     }
 
-    /**
-     * Set OAuth token for API authentication
-     */
-    public function setOAuthToken(string $oauthToken): self
+    public function setOAuthToken(#[\SensitiveParameter] string $oauthToken): self
     {
-        $this->tokenManager = new IamTokenManager($oauthToken);
+        if (trim($oauthToken) === '') {
+            throw new AuthenticationException('OAuth token cannot be empty.');
+        }
+
+        return $this->setTokenManager(new IamTokenManager($oauthToken, $this->authClient));
+    }
+
+    public function setIamToken(#[\SensitiveParameter] string $iamToken): self
+    {
+        $this->iamToken = self::checkIamToken($iamToken);
+        $this->tokenManager = null;
+
         return $this;
     }
 
-    /**
-     * Set IamTokenManager directly
-     */
-    public function setTokenManager(IamTokenManager $tokenManager): self
+    public function setTokenManager(#[\SensitiveParameter] IamTokenManager $tokenManager): self
     {
         $this->tokenManager = $tokenManager;
+        $this->iamToken = null;
+
         return $this;
     }
 
-    /**
-     * Validate user token
-     *
-     * @param string $token User token from captcha
-     * @param string $secret Server secret key
-     * @param string|null $ip User IP address (optional but recommended)
-     * @return ValidationResult
-     * @throws SmartCaptchaException
-     */
-    public function validate(string $token, string $secret, ?string $ip = null): ValidationResult
-    {
-        try {
-            $this->logger->info('Validating SmartCaptcha token', [
-                'has_ip' => $ip !== null,
-            ]);
-
-            $formData = [
-                'secret' => $secret,
-                'token' => $token,
-            ];
-
-            if ($ip !== null) {
-                $formData['ip'] = $ip;
-            }
-
-            $response = $this->validationClient->post(self::VALIDATION_URI, [
-                'form_params' => $formData,
-            ]);
-
-            $body = (string) $response->getBody();
-            $data = json_decode($body, true);
-
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new SmartCaptchaException('Invalid JSON response: ' . json_last_error_msg());
-            }
-
-            $result = ValidationResult::fromArray($data);
-
-            $this->logger->info('SmartCaptcha validation result', [
-                'status' => $result->status,
-                'is_valid' => $result->isValid(),
-            ]);
-
-            return $result;
-        } catch (BadResponseException $e) {
-            $this->handleBadResponse($e);
-        } catch (GuzzleException $e) {
-            $this->logger->error('SmartCaptcha validation request failed', [
-                'error' => $e->getMessage(),
-            ]);
-            throw new SmartCaptchaException('Validation request failed: ' . $e->getMessage(), 0, $e);
+    public function validate(
+        #[\SensitiveParameter] string $token,
+        #[\SensitiveParameter] string $secret,
+        #[\SensitiveParameter] ?string $ip = null
+    ): ValidationResult {
+        if (trim($secret) === '') {
+            throw new ConfigurationException('The SmartCaptcha server key must be configured.');
         }
+
+        if (trim($token) === '') {
+            return new ValidationResult('failed');
+        }
+
+        $form = ['secret' => $secret, 'token' => $token];
+        if ($ip !== null) {
+            if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+                throw new ValidationException('SmartCaptcha requires a valid IPv4 or IPv6 address.');
+            }
+            $form['ip'] = $ip;
+        }
+
+        $data = $this->transport->request($this->validationClient, 'POST', self::VALIDATE, [
+            'headers' => null,
+            'form_params' => $form,
+        ]);
+
+        return ValidationResult::fromArray($data);
     }
 
-    /**
-     * Create a new captcha
-     *
-     * @param string $folderId Yandex Cloud folder ID
-     * @param string $name Captcha name
-     * @param array $options Additional options
-     * @return CaptchaInfo
-     * @throws SmartCaptchaException
-     */
+    /** @param array<string, mixed> $options */
     public function createCaptcha(string $folderId, string $name, array $options = []): CaptchaInfo
     {
-        $this->ensureAuthenticated();
+        $operation = $this->createCaptchaAsync($folderId, $name, $options);
 
-        $payload = array_merge([
-            'folderId' => $folderId,
-            'name' => $name,
-        ], $options);
-
-        $this->logger->info('Creating SmartCaptcha', [
-            'folder_id' => $folderId,
-            'name' => $name,
-        ]);
-
-        $data = $this->request('POST', 'smartcaptcha/v1/captchas', ['json' => $payload]);
-
-        // Handle operation response
-        if (isset($data['id']) && isset($data['done']) && !$data['done']) {
-            // This is an operation, wait for completion or return operation ID
-            $this->logger->info('SmartCaptcha creation operation started', [
-                'operation_id' => $data['id'],
-            ]);
-        }
-
-        // Extract captcha from response or metadata
-        $captchaData = $data['response'] ?? $data['metadata'] ?? $data;
-
-        return CaptchaInfo::fromArray($captchaData);
+        return CaptchaInfo::fromArray($this->waitForOperation($operation)->result());
     }
 
-    /**
-     * Get captcha information
-     *
-     * @param string $captchaId Captcha ID
-     * @return CaptchaInfo
-     * @throws SmartCaptchaException
-     */
+    /** @param array<string, mixed> $options */
+    public function createCaptchaAsync(string $folderId, string $name, array $options = []): Operation
+    {
+        $this->checkFolderId($folderId);
+        $options = ['folderId' => $folderId, 'name' => $name] + $options;
+
+        return Operation::fromArray($this->request('POST', self::CAPTCHAS, ['json' => self::encodeLabels($options)]));
+    }
+
     public function getCaptcha(string $captchaId): CaptchaInfo
     {
-        $this->ensureAuthenticated();
-
-        $this->logger->info('Getting SmartCaptcha info', [
-            'captcha_id' => $captchaId,
-        ]);
-
-        $data = $this->request('GET', "smartcaptcha/v1/captchas/{$captchaId}");
-
-        return CaptchaInfo::fromArray($data);
+        return CaptchaInfo::fromArray($this->request('GET', self::CAPTCHAS . '/' . self::pathId($captchaId)));
     }
 
     /**
-     * List captchas in folder
-     *
-     * @param string $folderId Folder ID
-     * @param int $pageSize Page size (default: 100)
-     * @param string|null $pageToken Page token for pagination
-     * @return array
-     * @throws SmartCaptchaException
+     * @param int $pageSize Retained for compatibility (ignored by this API).
+     * @param string|null $pageToken Retained for compatibility (ignored by this API).
+     * @return array{captchas: list<CaptchaInfo>, nextPageToken: null}
      */
     public function listCaptchas(string $folderId, int $pageSize = 100, ?string $pageToken = null): array
     {
-        $this->ensureAuthenticated();
-
-        $query = [
-            'folderId' => $folderId,
-            'pageSize' => $pageSize,
-        ];
-
-        if ($pageToken !== null) {
-            $query['pageToken'] = $pageToken;
+        $this->checkFolderId($folderId);
+        $data = $this->request('GET', self::CAPTCHAS, ['query' => ['folderId' => $folderId]]);
+        $resources = $data['resources'] ?? null;
+        if (!is_array($resources) || !array_is_list($resources)) {
+            throw new InvalidResponseException('SmartCaptcha response is missing its resources list.');
         }
-
-        $this->logger->info('Listing SmartCaptchas', [
-            'folder_id' => $folderId,
-            'page_size' => $pageSize,
-        ]);
-
-        $data = $this->request('GET', 'smartcaptcha/v1/captchas', ['query' => $query]);
 
         $captchas = [];
-        if (isset($data['captchas'])) {
-            foreach ($data['captchas'] as $captchaData) {
-                $captchas[] = CaptchaInfo::fromArray($captchaData);
+        foreach ($resources as $resource) {
+            if (!is_array($resource)) {
+                throw new InvalidResponseException('SmartCaptcha returned an invalid captcha resource.');
             }
+
+            /** @var array<string, mixed> $resource */
+            $captchas[] = CaptchaInfo::fromArray($resource);
         }
 
-        return [
-            'captchas' => $captchas,
-            'nextPageToken' => $data['nextPageToken'] ?? null,
-        ];
+        return ['captchas' => $captchas, 'nextPageToken' => null];
     }
 
-    /**
-     * Update captcha
-     *
-     * @param string $captchaId Captcha ID
-     * @param array $updates Update data
-     * @return CaptchaInfo
-     * @throws SmartCaptchaException
-     */
+    /** @param array<string, mixed> $updates */
     public function updateCaptcha(string $captchaId, array $updates): CaptchaInfo
     {
-        $this->ensureAuthenticated();
+        $operation = $this->updateCaptchaAsync($captchaId, $updates);
 
-        $this->logger->info('Updating SmartCaptcha', [
-            'captcha_id' => $captchaId,
-        ]);
-
-        $data = $this->request('PATCH', "smartcaptcha/v1/captchas/{$captchaId}", ['json' => $updates]);
-
-        // Handle operation response
-        $captchaData = $data['response'] ?? $data['metadata'] ?? $data;
-
-        return CaptchaInfo::fromArray($captchaData);
+        return CaptchaInfo::fromArray($this->waitForOperation($operation)->result());
     }
 
-    /**
-     * Delete captcha
-     *
-     * @param string $captchaId Captcha ID
-     * @return array Operation info
-     * @throws SmartCaptchaException
-     */
+    /** @param array<string, mixed> $updates */
+    public function updateCaptchaAsync(string $captchaId, array $updates): Operation
+    {
+        $mask = array_key_exists('updateMask', $updates) ? $updates['updateMask'] : implode(',', array_keys($updates));
+        unset($updates['updateMask']);
+        $fields = is_string($mask) ? array_map('trim', explode(',', $mask)) : [];
+
+        if (
+            $fields === [] || count($fields) !== count(array_unique($fields))
+            || array_diff($fields, self::UPDATE_FIELDS) !== []
+            || array_diff(array_keys($updates), $fields) !== []
+        ) {
+            throw new ValidationException('Provide a non-empty update mask covering only supported captcha fields.');
+        }
+
+        // A field included in the mask but omitted from the body resets to its API default.
+        $updates = array_filter($updates, static fn (mixed $value): bool => $value !== null);
+        $updates['updateMask'] = implode(',', $fields);
+
+        return Operation::fromArray($this->request('PATCH', self::CAPTCHAS . '/' . self::pathId($captchaId), [
+            'json' => self::encodeLabels($updates),
+        ]));
+    }
+
+    /** @return array<string, mixed> */
     public function deleteCaptcha(string $captchaId): array
     {
-        $this->ensureAuthenticated();
-
-        $this->logger->info('Deleting SmartCaptcha', [
-            'captcha_id' => $captchaId,
-        ]);
-
-        return $this->request('DELETE', "smartcaptcha/v1/captchas/{$captchaId}");
+        return $this->deleteCaptchaAsync($captchaId)->toArray();
     }
 
-    /**
-     * Get secret key for captcha
-     *
-     * @param string $captchaId Captcha ID
-     * @return SecretKey
-     * @throws SmartCaptchaException
-     */
+    public function deleteCaptchaAsync(string $captchaId): Operation
+    {
+        return Operation::fromArray($this->request('DELETE', self::CAPTCHAS . '/' . self::pathId($captchaId)));
+    }
+
     public function getSecretKey(string $captchaId): SecretKey
     {
-        $this->ensureAuthenticated();
+        $url = self::CAPTCHAS . '/' . self::pathId($captchaId) . ':getSecretKey';
 
-        $this->logger->info('Getting SmartCaptcha secret key', [
-            'captcha_id' => $captchaId,
-        ]);
+        return SecretKey::fromArray($this->request('GET', $url));
+    }
 
-        $data = $this->request('GET', "smartcaptcha/v1/captchas/{$captchaId}:getSecretKey");
+    public function getOperation(string $operationId): Operation
+    {
+        return Operation::fromArray($this->request('GET', self::OPERATIONS . self::pathId($operationId)));
+    }
 
-        return SecretKey::fromArray($data);
+    public function cancelOperation(string $operationId): Operation
+    {
+        return Operation::fromArray($this->request('GET', self::OPERATIONS . self::pathId($operationId) . ':cancel'));
+    }
+
+    public function waitForOperation(Operation|string $operation): Operation
+    {
+        $id = $operation instanceof Operation ? $operation->id : $operation;
+        $deadline = (float) hrtime(true) / 1e9 + $this->operationTimeout;
+        $url = self::OPERATIONS . self::pathId($id);
+        $current = $operation instanceof Operation ? $operation : null;
+
+        while ($current === null || (!$current->done && $current->error === null)) {
+            $remaining = $deadline - (float) hrtime(true) / 1e9;
+            if ($remaining < 0.001) {
+                throw new OperationTimeoutException($id);
+            }
+
+            try {
+                $current = Operation::fromArray($this->request('GET', $url, deadline: $deadline));
+            } catch (TransportException $exception) {
+                if ((float) hrtime(true) / 1e9 >= $deadline - 0.001) {
+                    throw new OperationTimeoutException($id);
+                }
+
+                throw $exception;
+            }
+
+            if ($current->id !== $id) {
+                throw new InvalidResponseException('SmartCaptcha returned a different operation ID.');
+            }
+
+            $remaining = $deadline - (float) hrtime(true) / 1e9;
+            if ($remaining <= 0) {
+                throw new OperationTimeoutException($id);
+            }
+
+            if (!$current->done && $current->error === null) {
+                usleep((int) (min($this->pollInterval, $remaining, 1_000.0) * 1e6));
+            }
+        }
+
+        $current->result();
+        return $current;
+    }
+
+    /** @return array{authenticated: bool} */
+    public function __debugInfo(): array
+    {
+        return ['authenticated' => $this->iamToken !== null || $this->tokenManager !== null];
+    }
+
+    public function __serialize(): never
+    {
+        throw new LogicException('A SmartCaptcha client cannot be serialized.');
     }
 
     /**
-     * Make HTTP request to API
-     *
-     * @param string $method HTTP method
-     * @param string $path API path
-     * @param array $options Request options
-     * @return array Response data
-     * @throws SmartCaptchaException
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
      */
-    private function request(string $method, string $path, array $options = []): array
+    private function request(string $method, string $url, array $options = [], ?float $deadline = null): array
     {
-        try {
-            if ($this->tokenManager !== null) {
-                $options['headers']['Authorization'] = 'Bearer ' . $this->tokenManager->getValidIamToken();
+        $options['headers'] = ['Accept' => 'application/json', 'Authorization' => 'Bearer ' . $this->getIamToken()];
+
+        if ($deadline !== null) {
+            $remaining = $deadline - (float) hrtime(true) / 1e9;
+            if ($remaining < 0.001) {
+                throw new TransportException('SmartCaptcha operation polling deadline elapsed.');
             }
 
-            $response = $this->httpClient->request($method, $path, $options);
-            $body = (string) $response->getBody();
-
-            if (empty($body)) {
-                return [];
+            foreach (['timeout', 'connect_timeout'] as $setting) {
+                $configured = $this->httpClient->getConfig($setting);
+                $options[$setting] = is_numeric($configured) && (float) $configured > 0
+                    ? min((float) $configured, $remaining)
+                    : $remaining;
             }
-
-            $data = json_decode($body, true);
-
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new SmartCaptchaException('Invalid JSON response: ' . json_last_error_msg());
-            }
-
-            return $data;
-        } catch (BadResponseException $e) {
-            $this->handleBadResponse($e);
-        } catch (GuzzleException $e) {
-            $this->logger->error('SmartCaptcha API request failed', [
-                'method' => $method,
-                'path' => $path,
-                'error' => $e->getMessage(),
-            ]);
-            throw new SmartCaptchaException('API request failed: ' . $e->getMessage(), 0, $e);
         }
+
+        return $this->transport->request($this->httpClient, $method, $url, $options);
     }
 
-    /**
-     * Handle bad HTTP response
-     *
-     * @param BadResponseException $e
-     * @throws SmartCaptchaException
-     */
-    private function handleBadResponse(BadResponseException $e): void
+    private function getIamToken(): string
     {
-        $statusCode = $e->getResponse()->getStatusCode();
-        $body = (string) $e->getResponse()->getBody();
-
-        $this->logger->error('SmartCaptcha API error', [
-            'status_code' => $statusCode,
-            'body' => $body,
-        ]);
-
-        $errorMessage = $body;
-        $data = json_decode($body, true);
-        if (json_last_error() === JSON_ERROR_NONE && isset($data['message'])) {
-            $errorMessage = $data['message'];
+        if ($this->iamToken !== null) {
+            return $this->iamToken;
         }
-
-        switch ($statusCode) {
-            case 400:
-                throw new ValidationException('Validation error: ' . $errorMessage, $statusCode, $e);
-            case 401:
-            case 403:
-                throw new AuthenticationException('Authentication failed: ' . $errorMessage, $statusCode, $e);
-            case 404:
-                throw new NotFoundException('Resource not found: ' . $errorMessage, $statusCode, $e);
-            case 429:
-                throw new RateLimitException('Rate limit exceeded: ' . $errorMessage, $statusCode, $e);
-            default:
-                throw new SmartCaptchaException('API error: ' . $errorMessage, $statusCode, $e);
-        }
-    }
-
-    /**
-     * Ensure client is authenticated
-     *
-     * @throws AuthenticationException
-     */
-    private function ensureAuthenticated(): void
-    {
         if ($this->tokenManager === null) {
-            throw new AuthenticationException('OAuth token is required for this operation. Please provide OAuth token in constructor or use setOAuthToken() method.');
+            throw new AuthenticationException('IAM token is required. Set IAM credentials or configure OAuth.');
         }
+        try {
+            return self::checkIamToken($this->tokenManager->getValidIamToken());
+        } catch (Throwable) {
+            // The upstream exception can contain OAuth credentials and the original HTTP request.
+            throw new AuthenticationException('SmartCaptcha could not obtain a valid IAM token.');
+        }
+    }
+
+    private static function checkIamToken(#[\SensitiveParameter] string $token): string
+    {
+        if ($token === '' || preg_match('/[\x00-\x20\x7f]/', $token) !== 0) {
+            throw new AuthenticationException('IAM token is empty or contains invalid whitespace.');
+        }
+
+        return $token;
+    }
+
+    private function checkFolderId(string $folderId): void
+    {
+        if (trim($folderId) === '' || strlen($folderId) > 50) {
+            throw new ValidationException('A SmartCaptcha folder ID is required and must be at most 50 bytes.');
+        }
+    }
+
+    private static function pathId(string $id): string
+    {
+        if (trim($id) === '' || $id === '.' || $id === '..') {
+            throw new ValidationException('A valid SmartCaptcha resource or operation ID is required.');
+        }
+
+        return rawurlencode($id);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private static function encodeLabels(array $payload): array
+    {
+        if (isset($payload['labels']) && is_array($payload['labels'])) {
+            $payload['labels'] = (object) $payload['labels'];
+        }
+
+        return $payload;
     }
 }

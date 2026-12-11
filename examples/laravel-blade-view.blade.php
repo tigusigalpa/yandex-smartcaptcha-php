@@ -76,16 +76,16 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('contact.submit') }}">
+    <form id="contact-form" method="POST" action="{{ route('contact.submit') }}">
         @csrf
 
         <div class="form-group">
             <label for="name">Name:</label>
-            <input 
-                type="text" 
-                id="name" 
-                name="name" 
-                value="{{ old('name') }}" 
+            <input
+                type="text"
+                id="name"
+                name="name"
+                value="{{ old('name') }}"
                 required
             >
             @error('name')
@@ -95,11 +95,11 @@
 
         <div class="form-group">
             <label for="email">Email:</label>
-            <input 
-                type="email" 
-                id="email" 
-                name="email" 
-                value="{{ old('email') }}" 
+            <input
+                type="email"
+                id="email"
+                name="email"
+                value="{{ old('email') }}"
                 required
             >
             @error('email')
@@ -109,10 +109,10 @@
 
         <div class="form-group">
             <label for="message">Message:</label>
-            <textarea 
-                id="message" 
-                name="message" 
-                rows="5" 
+            <textarea
+                id="message"
+                name="message"
+                rows="5"
                 required
             >{{ old('message') }}</textarea>
             @error('message')
@@ -122,7 +122,8 @@
 
         <!-- SmartCaptcha Widget -->
         <div class="captcha-container">
-            <div id="captcha-container"></div>
+            <div id="captcha-container" data-sitekey="{{ $clientKey }}" data-invisible="false"></div>
+            <p id="captcha-feedback" role="status"></p>
             @error('smart-token')
                 <div class="error">{{ $message }}</div>
             @enderror
@@ -131,32 +132,52 @@
         <button type="submit">Send Message</button>
     </form>
 
-    <!-- Load SmartCaptcha script -->
-    <script src="https://smartcaptcha.yandexcloud.net/captcha.js?render=onload&onload=onloadFunction" defer></script>
-    
     <script>
-        function onloadFunction() {
-            if (window.smartCaptcha) {
-                const container = document.getElementById('captcha-container');
-                
-                // Render captcha widget
-                const widgetId = window.smartCaptcha.render(container, {
-                    sitekey: '{{ $clientKey }}', // Client key from config
-                    hl: '{{ app()->getLocale() }}', // Use Laravel locale
-                    callback: function(token) {
-                        console.log('Captcha passed!');
-                    },
-                    'error-callback': function() {
-                        console.error('Captcha error');
-                        alert('Captcha error occurred. Please try again.');
-                    },
-                    'expired-callback': function() {
-                        console.warn('Captcha expired');
-                        alert('Captcha expired. Please verify again.');
+        window.renderSmartCaptcha = function () {
+            const form = document.getElementById('contact-form');
+            const container = document.getElementById('captcha-container');
+            const feedback = document.getElementById('captcha-feedback');
+            const captcha = window.smartCaptcha;
+            const invisible = container.dataset.invisible === 'true';
+            let submitting = false;
+
+            const widget = captcha.render(container, {
+                sitekey: container.dataset.sitekey,
+                invisible,
+                callback() {
+                    feedback.textContent = '';
+                    if (invisible) {
+                        form.requestSubmit();
                     }
-                });
-            }
-        }
+                },
+            });
+
+            captcha.subscribe(widget, 'token-expired', () => {
+                captcha.reset(widget);
+                feedback.textContent = 'Verification expired. Please complete it again.';
+            });
+            captcha.subscribe(widget, 'network-error', () => {
+                feedback.textContent = 'Verification is temporarily unavailable.';
+            });
+
+            form.addEventListener('submit', (event) => {
+                if (submitting) {
+                    event.preventDefault();
+                    return;
+                }
+                if (captcha.getResponse(widget)) {
+                    submitting = true;
+                    return;
+                }
+                event.preventDefault();
+                if (invisible) {
+                    captcha.execute(widget);
+                } else {
+                    feedback.textContent = 'Please complete the CAPTCHA.';
+                }
+            });
+        };
     </script>
+    <script defer src="https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload&amp;onload=renderSmartCaptcha"></script>
 </body>
 </html>

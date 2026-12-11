@@ -1,527 +1,122 @@
-# Yandex SmartCaptcha PHP
-
-![Yandex SmartCaptcha PHP](https://github.com/user-attachments/assets/ebcc5fd5-5000-455c-a155-212f368efc37)
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![PHP Version](https://img.shields.io/badge/PHP-8.0%2B-blue)](https://www.php.net/)
-
-PHP for [Yandex SmartCaptcha](https://yandex.cloud/en/services/smartcaptcha) with full Laravel support.
+# Yandex SmartCaptcha PHP SDK
 
 [Русская версия](README-ru.md)
 
-## Table of Contents
+Validate Yandex SmartCaptcha tokens from standalone PHP or Laravel. The same client exposes the SmartCaptcha resource and operation APIs.
 
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Getting Started with Yandex SmartCaptcha](#getting-started-with-yandex-smartcaptcha)
-  - [Prerequisites](#prerequisites)
-  - [Create Yandex Cloud Account](#1-create-yandex-cloud-account)
-  - [Create Captcha in Console](#2-create-captcha-in-console)
-  - [Get Captcha Keys](#3-get-captcha-keys)
-  - [Get IAM Token](#4-get-iam-token-for-api-management)
-- [Quick Start](#quick-start)
-- [API Methods](#api-methods)
-- [Frontend Integration](#frontend-integration)
-- [Laravel Validation Rule](#laravel-validation-rule)
-- [Error Handling](#error-handling)
-- [Logging](#logging)
-- [Testing](#testing)
-- [Contributing](#contributing)
-- [Changelog](#changelog)
-- [Support](#support)
+## Install
 
-## Features
-
-- ✅ **Complete API Coverage**: All SmartCaptcha API methods
-- 🔐 **Token Validation**: Validate user captcha tokens
-- 📦 **Captcha Management**: Create, update, delete, and list captchas
-- 🔑 **Secret Key Retrieval**: Get server secret keys
-- 🎨 **Laravel Integration**: Service provider, facade, and config
-- 📝 **Type Safety**: Full PHP 8.0+ type hints and strict types
-- 🪵 **PSR-3 Logging**: Optional logging support
-- 🧪 **Well Tested**: Comprehensive test coverage
-- 📖 **Well Documented**: Detailed documentation and examples
-
-## Requirements
-
-- PHP 8.0 or higher
-- Guzzle HTTP client 7.0+
-- Laravel 8.0+ (optional, for Laravel integration)
-
-## Installation
-
-Install via Composer:
-
-```bash
+```
 composer require tigusigalpa/yandex-smartcaptcha-php
 ```
 
-## Getting Started with Yandex SmartCaptcha
+| Platform | PHP versions in the CI matrix |
+| --- | --- |
+| Standalone | 8.1–8.5 |
+| Laravel 10 | 8.1–8.3 |
+| Laravel 11 | 8.2–8.4 |
+| Laravel 12 | 8.2–8.5 |
+| Laravel 13 | 8.3–8.5 |
 
-### Prerequisites
+Laravel is optional. PHP 8.1 and Laravel 10–11 have reached upstream security end of life. See the [PHP lifecycle](https://www.php.net/supported-versions.php) and [Laravel support policy](https://laravel.com/docs/13.x/releases).
 
-Before you begin, you need to set up Yandex Cloud and create a captcha:
+## Validate a token
 
-#### 1. Create Yandex Cloud Account
-
-1. Go to [Yandex Cloud Console](https://console.yandex.cloud)
-2. Sign in to Yandex Cloud or register if you haven't already
-3. On the [Yandex Cloud Billing](https://center.yandex.cloud/billing/accounts) page, make sure you have a billing account linked and it has the `ACTIVE` or `TRIAL_ACTIVE` status
-4. If you don't have a billing account, [create one](https://yandex.cloud/en/docs/billing/quickstart/)
-
-#### 2. Create Captcha in Console
-
-1. In the [management console](https://console.yandex.cloud), select your folder
-2. Select **Yandex SmartCaptcha** service
-3. Click **Create captcha**
-4. Enter a captcha name. Naming requirements:
-   - Length: 2 to 63 characters
-   - Can contain lowercase Latin letters, numbers, and hyphens
-   - First character must be a letter, last character cannot be a hyphen
-5. (Optional) Disable domain name verification if needed
-6. Specify the list of sites where the captcha will be placed (e.g., `example.com`)
-7. Leave the appearance as standard
-8. Configure the default captcha:
-   - Select the **pre-check type** (checkbox or slider)
-   - Select the **challenge type** (image-text task)
-   - Choose **complexity**: Easy, Medium, or Hard
-9. (Optional) Enable or disable the use of HTTP request information for ML model training
-10. Click **Create**
-
-#### 3. Get Captcha Keys
-
-After creating the captcha:
-
-1. In the [management console](https://console.yandex.cloud), select your folder
-2. Select **Yandex SmartCaptcha** service
-3. Click on the captcha name
-4. On the **Overview** tab, copy:
-   - **Client Key** (for frontend widget)
-   - **Server Key** (for backend validation)
-
-#### 4. Get OAuth Token (for API management)
-
-To manage captchas via API, you need an OAuth token. The package will automatically exchange it for an IAM token and refresh it when needed.
-
-**Get OAuth Token:**
-
-Visit the following URL and authorize the application:
-
-```
-https://oauth.yandex.ru/authorize?response_type=token&client_id=1a6990aa636648e9b2ef855fa7bec2fb
-```
-
-After authorization, you'll receive an OAuth token. Copy it and use it in your application.
-
-**Note:** The package uses `tigusigalpa/yandex-cloud-client-php` which handles:
-- Automatic OAuth to IAM token exchange
-- IAM token caching (valid for 12 hours)
-- Automatic token refresh when expired
-
-Now you have:
-- ✅ Client Key (for frontend)
-- ✅ Server Secret Key (for validation)
-- ✅ OAuth Token (for API management - will be auto-exchanged to IAM)
-- ✅ Folder ID (from console)
-
-## Quick Start
-
-### Basic Usage (Pure PHP)
+Create a CAPTCHA in Yandex Cloud and register the allowed domains. Copy the client key into the widget and keep the server key on the server. IAM and OAuth are required only for resource management. See the [key documentation](https://yandex.cloud/en/docs/smartcaptcha/concepts/keys) and the [standalone PHP example](examples/basic-validation.php).
 
 ```php
-use Tigusigalpa\YandexSmartCaptcha\SmartCaptchaClient;
+$client = new \Tigusigalpa\YandexSmartCaptcha\SmartCaptchaClient();
 
-// Create client with OAuth token
-// The package will automatically exchange it for IAM token and refresh when needed
-$client = new SmartCaptchaClient($oauthToken);
-
-// Validate user token
-$result = $client->validate(
-    token: $_POST['smart-token'],
-    secret: 'your-server-secret-key',
-    ip: $_SERVER['REMOTE_ADDR']
-);
-
-if ($result->isValid()) {
-    echo "✅ Human verified!";
-} else {
-    echo "❌ Bot detected!";
+try {
+    $result = $client->validate($token, $serverKey, $trustedClientIp);
+    if ($result->isValid()) {
+        // Process the protected request.
+    }
+} catch (\Tigusigalpa\YandexSmartCaptcha\Exceptions\SmartCaptchaException $exception) {
+    // Record the sanitized error and reject the protected request.
 }
 ```
 
-### Laravel Usage
+Pass an IPv4 or IPv6 address obtained from the server or trusted-proxy configuration. Pass null when the IP is unavailable or should be omitted. For a separate hostname restriction in standalone code, use the expected hostname from application configuration and compare it with the normalized hostname returned by Yandex.
 
-#### 1. Publish Configuration
+Tokens are single-use and expire after five minutes. Reset the widget and obtain a fresh token after any submission attempt that consumed or may have consumed the token. Keep tokens out of logs, session flash data and caches.
 
-```bash
+The visible [HTML example](examples/frontend-widget.html) uses the official JS widget. The [Blade example](examples/laravel-blade-view.blade.php) also supports invisible mode. In that mode the widget starts with `smartCaptcha.execute(widgetId)` on submit and sends the form after the callback supplies a token. See the [widget methods](https://yandex.cloud/en/docs/smartcaptcha/concepts/widget-methods) and [invisible CAPTCHA guide](https://yandex.cloud/en/docs/smartcaptcha/concepts/invisible-captcha).
+
+### Failure behavior
+
+The SDK requires status `ok` and a valid, non-empty hostname. Status `failed` and empty or missing host return a result whose `isValid()` is false. Invalid JSON, unsupported status values, unexpected field types, non-200 responses and network failures raise SDK exceptions. The server message is available as diagnostic data. Keep it out of application responses and logs.
+
+Yandex documents an availability-oriented fallback for non-200 responses and describes an empty host as possible service degradation. The SDK and Laravel validation rule fail closed. Requests are never automatically retried by the SDK. See [server-side validation](https://yandex.cloud/en/docs/smartcaptcha/concepts/validation).
+
+## Laravel
+
+Laravel discovers the provider and facade through Composer. Publish the configuration when you need to customize it.
+
+```
 php artisan vendor:publish --tag=smartcaptcha-config
+php artisan config:cache
 ```
 
-#### 2. Configure Environment
-
-Add to your `.env`:
-
-```env
-YANDEX_SMARTCAPTCHA_OAUTH_TOKEN=your-oauth-token
-YANDEX_SMARTCAPTCHA_SECRET_KEY=your-secret-key
-YANDEX_SMARTCAPTCHA_CLIENT_KEY=your-client-key
-YANDEX_SMARTCAPTCHA_FOLDER_ID=your-folder-id
-```
-
-**Note:** The package uses `yandex-cloud-client-php` for authentication. Your OAuth token will be automatically exchanged for an IAM token and refreshed when needed (IAM tokens expire after 12 hours).
-
-#### 3. Use Facade
+Set `YANDEX_SMARTCAPTCHA_CLIENT_KEY` and `YANDEX_SMARTCAPTCHA_SECRET_KEY`. Add the rule to a controller or a Form Request.
 
 ```php
-use Tigusigalpa\YandexSmartCaptcha\Laravel\Facades\SmartCaptcha;
+use Tigusigalpa\YandexSmartCaptcha\Laravel\Rules\SmartCaptchaRule;
 
-// Validate token
-$result = SmartCaptcha::validate(
-    request()->input('smart-token'),
-    config('smartcaptcha.secret_key'),
-    request()->ip()
-);
-
-if ($result->isValid()) {
-    // User is verified
-}
-```
-
-## API Methods
-
-### Token Validation
-
-Validate user captcha token:
-
-```php
-$result = $client->validate(
-    token: 'user-token',
-    secret: 'server-secret-key',
-    ip: '192.168.1.1' // optional but recommended
-);
-
-// Check result
-if ($result->isValid()) {
-    echo "Status: {$result->status}";
-    echo "Host: {$result->host}";
-}
-```
-
-### Create Captcha
-
-Create a new captcha:
-
-```php
-$captcha = $client->createCaptcha(
-    folderId: 'b1g0ijbfaqsn12345678',
-    name: 'my-captcha',
-    options: [
-        'allowedSites' => ['example.com'],
-        'complexity' => 'MEDIUM', // EASY, MEDIUM, HARD
-        'preCheckType' => 'CHECKBOX', // CHECKBOX, SLIDER
-        'challengeType' => 'IMAGE_TEXT',
-    ]
-);
-
-echo "Captcha ID: {$captcha->id}";
-echo "Client Key: {$captcha->clientKey}";
-```
-
-### Get Captcha
-
-Get captcha information:
-
-```php
-$captcha = $client->getCaptcha('captcha-id');
-
-echo "Name: {$captcha->name}";
-echo "Complexity: {$captcha->complexity}";
-echo "Created: {$captcha->createdAt}";
-```
-
-### List Captchas
-
-List all captchas in folder:
-
-```php
-$result = $client->listCaptchas(
-    folderId: 'b1g0ijbfaqsn12345678',
-    pageSize: 50
-);
-
-foreach ($result['captchas'] as $captcha) {
-    echo "- {$captcha->name} ({$captcha->id})\n";
-}
-
-// Pagination
-if ($result['nextPageToken']) {
-    $nextPage = $client->listCaptchas(
-        folderId: 'b1g0ijbfaqsn12345678',
-        pageSize: 50,
-        pageToken: $result['nextPageToken']
-    );
-}
-```
-
-### Update Captcha
-
-Update captcha settings:
-
-```php
-$captcha = $client->updateCaptcha(
-    captchaId: 'captcha-id',
-    updates: [
-        'name' => 'new-name',
-        'complexity' => 'HARD',
-        'allowedSites' => ['example.com', 'test.com'],
-    ]
-);
-```
-
-### Delete Captcha
-
-Delete a captcha:
-
-```php
-$operation = $client->deleteCaptcha('captcha-id');
-echo "Operation ID: {$operation['id']}";
-```
-
-### Get Secret Key
-
-Retrieve server secret key:
-
-```php
-$secretKey = $client->getSecretKey('captcha-id');
-echo "Secret Key: {$secretKey->serverKey}";
-```
-
-## Frontend Integration
-
-### Basic Widget
-
-Add to your HTML:
-
-```html
-<form method="POST">
-    <div id="captcha-container"></div>
-    <button type="submit">Submit</button>
-</form>
-
-<script src="https://smartcaptcha.yandexcloud.net/captcha.js" defer></script>
-<script>
-    window.smartCaptcha = {
-        sitekey: 'your-client-key',
-        callback: function(token) {
-            console.log('Captcha passed!');
-        }
-    };
-</script>
-```
-
-### Advanced Widget
-
-```html
-<div id="captcha-container"></div>
-
-<script src="https://smartcaptcha.yandexcloud.net/captcha.js?render=onload&onload=onloadFunction" defer></script>
-<script>
-    function onloadFunction() {
-        if (window.smartCaptcha) {
-            const container = document.getElementById('captcha-container');
-            
-            const widgetId = window.smartCaptcha.render(container, {
-                sitekey: 'your-client-key',
-                hl: 'en',
-                callback: function(token) {
-                    console.log('Token:', token);
-                }
-            });
-        }
-    }
-</script>
-```
-
-## Laravel Validation Rule
-
-Create custom validation rule:
-
-```php
-namespace App\Rules;
-
-use Illuminate\Contracts\Validation\Rule;
-use Tigusigalpa\YandexSmartCaptcha\Laravel\Facades\SmartCaptcha;
-
-class SmartCaptchaRule implements Rule
-{
-    public function passes($attribute, $value): bool
-    {
-        $result = SmartCaptcha::validate(
-            $value,
-            config('smartcaptcha.secret_key'),
-            request()->ip()
-        );
-        
-        return $result->isValid();
-    }
-    
-    public function message(): string
-    {
-        return 'Please complete the captcha verification.';
-    }
-}
-```
-
-Use in controller:
-
-```php
 $request->validate([
-    'smart-token' => ['required', new SmartCaptchaRule()],
-    'email' => 'required|email',
+    'smart-token' => ['bail', 'required', 'string', new SmartCaptchaRule()],
 ]);
 ```
 
-## Error Handling
+The rule uses Laravel's request IP resolver, so configure trusted proxies for your infrastructure. It reports sanitized SDK errors and returns localized validation errors. Add `smart-token` to your application's validation exception handler's excluded flash fields if failed HTML requests redirect back. Configure `YANDEX_SMARTCAPTCHA_EXPECTED_HOSTS` for an additional exact hostname allowlist. It accepts comma-separated names, ignores ASCII case, one trailing DNS dot and valid port suffixes, and supports punycode. Add child domains explicitly.
 
-All exceptions extend `SmartCaptchaException`:
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `YANDEX_SMARTCAPTCHA_CLIENT_KEY` | Public widget key | Empty |
+| `YANDEX_SMARTCAPTCHA_SECRET_KEY` | Server-side validation key | Empty |
+| `YANDEX_SMARTCAPTCHA_EXPECTED_HOSTS` | Additional exact host allowlist | Empty |
+| `YANDEX_SMARTCAPTCHA_IAM_TOKEN` | Management bearer token | Empty |
+| `YANDEX_SMARTCAPTCHA_OAUTH_TOKEN` | OAuth credential for IAM exchange | Empty |
+| `YANDEX_SMARTCAPTCHA_FOLDER_ID` | Folder ID available to app code | Empty |
+| `YANDEX_SMARTCAPTCHA_TIMEOUT` | Management and IAM request timeout, seconds | 30 |
+| `YANDEX_SMARTCAPTCHA_VALIDATION_TIMEOUT` | Validation request timeout, seconds | 10 |
+| `YANDEX_SMARTCAPTCHA_CONNECT_TIMEOUT` | Connection timeout, seconds, for cURL | 5 |
+| `YANDEX_SMARTCAPTCHA_OPERATION_TIMEOUT` | Polling deadline, seconds | 30 |
+| `YANDEX_SMARTCAPTCHA_POLL_INTERVAL` | Polling interval, seconds | 0.5 |
+| `YANDEX_SMARTCAPTCHA_LOGGING` | SDK transport logging | false |
+| `YANDEX_SMARTCAPTCHA_LOG_CHANNEL` | Transport log channel | stack |
 
-```php
-use Tigusigalpa\YandexSmartCaptcha\Exceptions\{
-    SmartCaptchaException,
-    AuthenticationException,
-    ValidationException,
-    NotFoundException,
-    RateLimitException
-};
+## Resource management
 
-try {
-    $result = $client->validate($token, $secret);
-} catch (AuthenticationException $e) {
-    // Invalid IAM token or secret key
-} catch (ValidationException $e) {
-    // Invalid request parameters
-} catch (NotFoundException $e) {
-    // Captcha not found
-} catch (RateLimitException $e) {
-    // Too many requests
-} catch (SmartCaptchaException $e) {
-    // Other errors
-}
-```
-
-## Logging
-
-Enable logging in Laravel:
+Supply an IAM token with `setIamToken()` or configure OAuth in the constructor for lazy IAM exchange through `yandex-cloud-client-php`. For credentials issued to a service account, obtain or rotate the IAM token using the account's supported mechanism and inject it. In Laravel, the configured IAM token takes precedence and credential setter calls are scoped to the current request or job. See [management authentication](https://yandex.cloud/en/docs/smartcaptcha/api-ref/authentication).
 
 ```php
-// config/smartcaptcha.php
-'logging' => [
-    'enabled' => true,
-    'channel' => 'stack',
-],
+$client->setIamToken($iamToken);
+
+$captchas = $client->listCaptchas($folderId)['captchas'];
+$captcha = $client->getCaptcha($captchaId);
+$secret = $client->getSecretKey($captcha->id)->serverKey;
+
+$operation = $client->updateCaptchaAsync($captchaId, ['deletionProtection' => true]);
+$updated = \Tigusigalpa\YandexSmartCaptcha\DTO\CaptchaInfo::fromArray(
+    $client->waitForOperation($operation)->result()
+);
 ```
 
-Or pass PSR-3 logger in pure PHP:
+`createCaptcha()` and `updateCaptcha()` wait for the final resource. Use their `Async` counterparts to obtain the operation ID immediately. `deleteCaptcha()` returns the operation array immediately and `deleteCaptchaAsync()` returns an `Operation`. Retrieve, cancel or await operations with `getOperation()`, `cancelOperation()` and `waitForOperation()`. A polling timeout carries `operationId`. Resume inspection by ID before deciding whether a mutation should be resubmitted.
 
-```php
-use Monolog\Logger;
-use Monolog\Handler\StreamHandler;
+`updateCaptcha()` generates an update mask from the supplied fields. Use `null` to reset a field to its API default or supply its name in an explicit mask and omit the value. `false` and empty arrays are preserved. Yandex currently returns all folder resources in a single list. The legacy pagination parameters have no effect and `nextPageToken` is always null.
 
-$logger = new Logger('smartcaptcha');
-$logger->pushHandler(new StreamHandler('path/to/smartcaptcha.log'));
+## Development
 
-$client = new SmartCaptchaClient($iamToken, null, $logger);
 ```
-
-## Testing
-
-Run tests:
-
-```bash
-composer test
-```
-
-With coverage:
-
-```bash
-composer test-coverage
-```
-
-## Documentation
-
-- [Yandex SmartCaptcha Documentation](https://yandex.cloud/en/docs/smartcaptcha/)
-- [API Reference](https://yandex.cloud/en/docs/smartcaptcha/api-ref/)
-- [Quick Start Guide](https://yandex.cloud/en/docs/smartcaptcha/quickstart)
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
-
-## Author
-
-**Igor Sazonov**
-- GitHub: [@tigusigalpa](https://github.com/tigusigalpa)
-- Email: sovletig@gmail.com
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-### Development Setup
-
-1. Clone the repository:
-```bash
-git clone https://github.com/tigusigalpa/yandex-smartcaptcha-php.git
-cd yandex-smartcaptcha-php
-```
-
-2. Install dependencies:
-```bash
 composer install
-```
-
-3. Run tests:
-```bash
+composer validate --strict
+composer audit
 composer test
+composer phpstan
+composer cs-check
+composer test:coverage
 ```
 
-### Coding Standards
-
-This project follows PSR-12 coding standards:
-
-```bash
-composer cs-check  # Check coding standards
-composer cs-fix    # Fix coding standards
-composer phpstan   # Static analysis
-```
-
-### Pull Request Process
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## Changelog
-
-### [1.0.0] - 2024-11-29
-
-**Added:**
-- Initial release
-- SmartCaptcha client with full API support
-- Token validation
-- Captcha management (create, read, update, delete, list)
-- Secret key retrieval
-- Laravel integration (service provider, facade, config)
-- PSR-3 logging support
-- Comprehensive documentation (EN/RU)
-- DTO classes for type safety
-- Exception handling
-- PHP 8.0+ support with strict types
-
-## Support
-
-- [GitHub Issues](https://github.com/tigusigalpa/yandex-smartcaptcha-php/issues)
-- [Yandex Cloud Support](https://yandex.cloud/en/support)
+Tests use HTTP fixtures. Coverage requires Xdebug or PCOV. See the [API coverage matrix](docs/api-coverage.md), [upgrade guide](docs/UPGRADE.md), [review report](docs/CODE_REVIEW_REPORT.md) and [changelog](CHANGELOG.md).

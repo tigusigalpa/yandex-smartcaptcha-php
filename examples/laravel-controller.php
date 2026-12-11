@@ -4,62 +4,27 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Tigusigalpa\YandexSmartCaptcha\Laravel\Facades\SmartCaptcha;
+use Illuminate\View\View;
+use Tigusigalpa\YandexSmartCaptcha\Laravel\Rules\SmartCaptchaRule;
 
-/**
- * Example Laravel controller with SmartCaptcha validation
- */
 class ContactController extends Controller
 {
-    /**
-     * Show contact form
-     */
-    public function show()
+    public function show(): View
     {
-        return view('contact', [
-            'clientKey' => config('smartcaptcha.client_key'),
-        ]);
+        return view('contact', ['clientKey' => config('smartcaptcha.client_key')]);
     }
-    
-    /**
-     * Process contact form
-     */
-    public function submit(Request $request)
+
+    public function submit(Request $request): RedirectResponse
     {
-        // Validate form data
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email',
-            'message' => 'required|string|max:1000',
-            'smart-token' => 'required|string',
+        $request->validate([
+            'email' => ['required', 'email'],
+            'message' => ['required', 'string', 'max:1000'],
+            'smart-token' => ['bail', 'required', 'string', new SmartCaptchaRule()],
         ]);
-        
-        // Validate captcha token
-        try {
-            $result = SmartCaptcha::validate(
-                $validated['smart-token'],
-                config('smartcaptcha.secret_key'),
-                $request->ip()
-            );
-            
-            if (!$result->isValid()) {
-                return back()
-                    ->withErrors(['smart-token' => 'Captcha validation failed'])
-                    ->withInput();
-            }
-            
-            // Process form (send email, save to database, etc.)
-            // ...
-            
-            return redirect()
-                ->route('contact.success')
-                ->with('success', 'Your message has been sent!');
-                
-        } catch (\Exception $e) {
-            return back()
-                ->withErrors(['smart-token' => 'Captcha validation error'])
-                ->withInput();
-        }
+
+        // Process the protected contact form.
+        return back()->with('success', 'Your message has been received.');
     }
 }
