@@ -3,6 +3,7 @@
 [![Версия на Packagist](https://img.shields.io/packagist/v/tigusigalpa/yandex-smartcaptcha-php)](https://packagist.org/packages/tigusigalpa/yandex-smartcaptcha-php)
 [![PHP ^8.1](https://img.shields.io/badge/PHP-%5E8.1-777BB4?logo=php&logoColor=white)](composer.json)
 [![CI](https://github.com/tigusigalpa/yandex-smartcaptcha-php/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tigusigalpa/yandex-smartcaptcha-php/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/tigusigalpa/yandex-smartcaptcha-php/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tigusigalpa/yandex-smartcaptcha-php/actions/workflows/codeql.yml)
 [![Codecov](https://codecov.io/github/tigusigalpa/yandex-smartcaptcha-php/branch/main/graph/badge.svg)](https://app.codecov.io/github/tigusigalpa/yandex-smartcaptcha-php)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -212,5 +213,7 @@ composer cs-check
 composer audit
 composer test:coverage
 ```
+
+CodeQL проверяет workflow GitHub Actions и JavaScript в HTML-примере. PHPStan анализирует PHP-код SDK, а Composer Audit проверяет зависимости.
 
 Тесты используют заданные в фикстурах HTTP-ответы. Для запуска одной группы используйте `composer test:unit` или `composer test:integration`. Для локального измерения покрытия нужен Xdebug или PCOV. См. [гайд по обновлению](docs/UPGRADE.md), [историю изменений](CHANGELOG.md), [отчёт аудита](docs/CODE_REVIEW_REPORT.md) и [лицензию MIT](LICENSE).
