@@ -1,4 +1,6 @@
-# Yandex SmartCaptcha PHP SDK
+# Yandex SmartCaptcha PHP Client/SDK/Library
+
+![Yandex SmartCaptcha PHP Client/SDK/Library](https://i.postimg.cc/vT7SBrcC/yandex-smartcaptcha-php-laravel.jpg)
 
 [English version](README.md)
 

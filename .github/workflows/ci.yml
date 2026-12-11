@@ -55,6 +55,12 @@ jobs:
             composer config --json policy.advisories.ignore "$policy"
           fi
 
+          if [[ "$LARAVEL_MAJOR" == 10 ]]; then
+            # Laravel 10 requires Carbon 2. The latest 2.x release is blocked by advisories.
+            composer config --json --merge policy.advisories.ignore \
+              '{"nesbot/carbon":{"constraint":"2.73.0","on-audit":false,"reason":"Laravel 10 compatibility tests require Carbon 2."}}'
+          fi
+
           composer require --dev --no-update --no-interaction \
             "laravel/framework:$framework_constraint" \
             "orchestra/testbench:^$TESTBENCH_MAJOR.0"
