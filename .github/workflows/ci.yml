@@ -36,11 +36,29 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: composer validate --strict
-      - run: |
+      - name: Install Laravel test dependencies
+        env:
+          LARAVEL_MAJOR: ${{ matrix.integration.laravel }}
+          TESTBENCH_MAJOR: ${{ matrix.integration.testbench }}
+        run: |
+          case "$LARAVEL_MAJOR" in
+            10) framework_version=10.50.5 ;;
+            11) framework_version=11.57.2 ;;
+            *) framework_version= ;;
+          esac
+
+          framework_constraint="^$LARAVEL_MAJOR.0"
+          if [[ -n "$framework_version" ]]; then
+            # Allow the pinned EOL framework in this test job and keep its advisories in audit output.
+            framework_constraint="$framework_version"
+            policy=$(printf '{"laravel/framework":{"constraint":"%s","on-audit":false,"reason":"Pinned end-of-life framework in the CI compatibility job."}}' "$framework_version")
+            composer config --json policy.advisories.ignore "$policy"
+          fi
+
           composer require --dev --no-update --no-interaction \
-            "laravel/framework:^${{ matrix.integration.laravel }}.0" \
-            "orchestra/testbench:^${{ matrix.integration.testbench }}.0"
-          composer update --prefer-dist --no-interaction
+            "laravel/framework:$framework_constraint" \
+            "orchestra/testbench:^$TESTBENCH_MAJOR.0"
+          composer update --prefer-dist --no-interaction --audit-format=table
       - run: composer check-platform-reqs
       - run: composer test
 
